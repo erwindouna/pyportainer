@@ -380,7 +380,7 @@ class DockerSystemDFAttribute(DataClassORJSONMixin):
 
     active_count: int | None = field(default=None, metadata=field_options(alias="ActiveCount"))
     total_count: int | None = field(default=None, metadata=field_options(alias="TotalCount"))
-    reclaimable: int | None = field(default=None, metadata=field_options(alias="Reclaimable"))
+    reclaimable: int | None = field(default=0, metadata=field_options(alias="Reclaimable"))
     total_size: int | None = field(default=None, metadata=field_options(alias="TotalSize"))
     items: list[Any] | None = field(default=None, metadata=field_options(alias="Items"))
 
