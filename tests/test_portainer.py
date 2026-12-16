@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from aiohttp import ClientError, ClientResponseError, ClientSession, ClientTimeout
+from aiohttp import ClientError, ClientPayloadError, ClientResponseError, ClientSession, ClientTimeout
 from aiohttp.web import Request
 from aresponses import ResponsesMockServer
 
@@ -94,6 +94,51 @@ async def test_content_type(
     )
     with pytest.raises(PortainerError):
         assert await portainer_client._request("test")
+
+
+@pytest.mark.parametrize("parse", [True, False])
+async def test_invalid_json_body(
+    aresponses: ResponsesMockServer,
+    portainer_client: Portainer,
+    *,
+    parse: bool,
+) -> None:
+    """Test that an invalid JSON body raises a PortainerError."""
+    aresponses.add(
+        "localhost:9000",
+        "/api/test",
+        "GET",
+        aresponses.Response(status=200, headers={"Content-Type": "application/json"}, text="{not json"),
+    )
+    with pytest.raises(PortainerError, match="Invalid JSON response"):
+        await portainer_client._request("test", parse=parse)
+
+
+async def _slow_body() -> None:
+    """Take longer to read the body than the request timeout allows."""
+    await asyncio.sleep(1)
+
+
+@pytest.mark.parametrize(
+    ("read_body", "expected_exception"),
+    [
+        pytest.param(AsyncMock(side_effect=ClientPayloadError("Response payload is not completed")), PortainerConnectionError, id="payload_error"),
+        pytest.param(AsyncMock(side_effect=_slow_body), PortainerTimeoutError, id="timeout"),
+    ],
+)
+async def test_body_read_errors(read_body: AsyncMock, expected_exception: type[PortainerError]) -> None:
+    """Test that errors while reading the body are mapped like errors during the request."""
+    response = MagicMock()
+    response.status = 200
+    response.headers = {"Content-Type": "application/json"}
+    response.json = read_body
+    async with ClientSession() as session:
+        client = Portainer(api_url="http://localhost:9000", api_key="test_api_key", session=session, request_timeout=0.05, max_retries=0)
+        with (
+            patch.object(session, "request", new_callable=AsyncMock, return_value=response),
+            pytest.raises(expected_exception),
+        ):
+            await client._request("test")
 
 
 async def test_client_error() -> None:

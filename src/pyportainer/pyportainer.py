@@ -231,6 +231,7 @@ class Portainer:
                             json=json_body,
                         )
                         response.raise_for_status()
+                        body = await self._read_body(response, parse=parse)
                 except TimeoutError as err:
                     msg = f"Timeout error while accessing {method} {url}: {err}"
                     raise PortainerTimeoutError(msg) from err
@@ -248,7 +249,14 @@ class Portainer:
                 except (ClientError, socket.gaierror) as err:
                     msg = f"Unexpected error during {method} {url}: {err}"
                     raise PortainerConnectionError(msg) from err
+                except json.JSONDecodeError as err:
+                    msg = f"Invalid JSON response from {method} {url}: {err}"
+                    raise PortainerError(msg) from err
 
+        return body
+
+    async def _read_body(self, response: ClientResponse, *, parse: bool) -> Any:
+        """Read the body of a successful response."""
         if response.status in (204, 304):
             return None
 
