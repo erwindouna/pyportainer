@@ -6,12 +6,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from aresponses import ResponsesMockServer
 from syrupy.assertion import SnapshotAssertion
 
+from pyportainer.exceptions import PortainerError
 from pyportainer.watcher import PortainerImageWatcher, PortainerImageWatcherResult
 from tests import load_fixtures
 
@@ -708,3 +710,151 @@ async def test_image_watcher_skips_container_on_inspect_error(
     assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
     aresponses.assert_no_unused_routes()
     aresponses.assert_all_requests_matched()
+
+
+def _add_check_responses(aresponses: ResponsesMockServer) -> None:
+    """Add the responses for one full check of endpoint 1."""
+    aresponses.add(
+        "localhost:9000",
+        "/api/endpoints/1/docker/containers/json",
+        "GET",
+        aresponses.Response(
+            status=200,
+            headers={"Content-Type": "application/json"},
+            text=load_fixtures("containers.json"),
+        ),
+    )
+    aresponses.add(
+        "localhost:9000",
+        f"/api/endpoints/1/docker/distribution/{IMAGE}/json",
+        "GET",
+        aresponses.Response(
+            status=200,
+            headers={"Content-Type": "application/json"},
+            text=load_fixtures("image_information.json"),
+        ),
+    )
+    aresponses.add(
+        "localhost:9000",
+        f"/api/endpoints/1/docker/images/{IMAGE}/json",
+        "GET",
+        aresponses.Response(
+            status=200,
+            headers={"Content-Type": "application/json"},
+            text=load_fixtures("local_image_information.json"),
+        ),
+    )
+
+
+async def test_image_watcher_check_now_without_start(
+    aresponses: ResponsesMockServer,
+    portainer_client: Portainer,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test that check_now() runs a check without a running loop."""
+    _add_check_responses(aresponses)
+
+    watcher = PortainerImageWatcher(portainer_client, endpoint_id=1)
+    await watcher.check_now()
+
+    assert watcher._task is None
+    assert watcher.last_check is not None
+    assert watcher.results == snapshot
+
+
+async def test_image_watcher_check_now_joins_running_check(
+    portainer_client: Portainer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test that concurrent check_now() calls share one check."""
+    release = asyncio.Event()
+    calls = 0
+
+    async def _check_all() -> None:
+        nonlocal calls
+        calls += 1
+        await release.wait()
+
+    watcher = PortainerImageWatcher(portainer_client, endpoint_id=1)
+    monkeypatch.setattr(watcher, "_check_all", _check_all)
+
+    first = asyncio.create_task(watcher.check_now())
+    second = asyncio.create_task(watcher.check_now())
+    await asyncio.sleep(0)
+    release.set()
+    await asyncio.gather(first, second)
+
+    assert calls == 1
+
+
+async def test_image_watcher_check_now_restarts_interval(
+    portainer_client: Portainer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test that check_now() moves the next automatic check one interval ahead."""
+    calls = 0
+
+    async def _check_all() -> None:
+        nonlocal calls
+        calls += 1
+
+    watcher = PortainerImageWatcher(portainer_client, endpoint_id=1, interval=timedelta(seconds=0.3))
+    monkeypatch.setattr(watcher, "_check_all", _check_all)
+
+    watcher.start()
+    await asyncio.sleep(0.2)
+    assert calls == 1
+
+    await watcher.check_now()
+    assert calls == 2
+
+    # The original schedule would have checked at 0.3 s; the new one checks at 0.5 s.
+    await asyncio.sleep(0.2)
+    assert calls == 2
+
+    await asyncio.sleep(0.2)
+    assert calls == 3
+
+    watcher.stop()
+    await asyncio.sleep(0)
+
+
+async def test_image_watcher_check_now_raises(
+    aresponses: ResponsesMockServer,
+    portainer_client: Portainer,
+) -> None:
+    """Test that check_now() raises when the check cannot run."""
+    aresponses.add(
+        "localhost:9000",
+        "/api/endpoints",
+        "GET",
+        aresponses.Response(text="Error response", status=500),
+    )
+
+    watcher = PortainerImageWatcher(portainer_client)
+    with pytest.raises(PortainerError):
+        await watcher.check_now()
+
+    assert watcher.last_check is not None
+
+
+async def test_image_watcher_stop_cancels_running_check(
+    portainer_client: Portainer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test that stop() also cancels a check that is still running."""
+    started = asyncio.Event()
+
+    async def _check_all() -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    watcher = PortainerImageWatcher(portainer_client, endpoint_id=1)
+    monkeypatch.setattr(watcher, "_check_all", _check_all)
+
+    check = asyncio.create_task(watcher.check_now())
+    await started.wait()
+    watcher.stop()
+
+    with pytest.raises(asyncio.CancelledError):
+        await check

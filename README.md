@@ -114,6 +114,10 @@ if __name__ == "__main__":
 
 You can also inspect `watcher.last_check` to get the Unix timestamp of the most recent completed poll, or update `watcher.interval` at runtime to change the polling frequency.
 
+### Checking on demand
+
+Call `await watcher.check_now()` to check right away instead of waiting for the next interval, for example after a security advisory. If a check is already running, it waits for that one instead of starting another. When the background loop runs, the next automatic check moves to one interval after this check. `check_now()` also works without `start()`, and raises a `PortainerError` when the check can't run at all, for example when the endpoints can't be fetched.
+
 ### Callbacks
 
 Register a callback to be notified automatically after each poll cycle rather than polling `watcher.results` yourself. Both sync and async callables are supported:
