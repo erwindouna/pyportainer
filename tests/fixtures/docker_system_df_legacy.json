@@ -1,0 +1,177 @@
+{
+  "LayersSize": 564211356,
+  "Images": [
+    {
+      "Containers": 1,
+      "Created": 1765790400,
+      "Id": "sha256:4b19b8a26d3f1c7c3e0a3c5d7f2b9a1e6c8d0f2a4b6c8e0a2c4e6a8c0e2a4c6e",
+      "Labels": {
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+      },
+      "ParentId": "",
+      "RepoDigests": [
+        "nginx@sha256:9d6b58feebd2dbd3c56ab5853333d627cc6e281011cfd6050fa4bcf2072c9496"
+      ],
+      "RepoTags": [
+        "nginx:1.27"
+      ],
+      "SharedSize": 74781234,
+      "Size": 192034567
+    },
+    {
+      "Containers": 1,
+      "Created": 1765531200,
+      "Id": "sha256:7e2f1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e",
+      "Labels": null,
+      "ParentId": "",
+      "RepoDigests": [
+        "postgres@sha256:3f1d6bd5b1e3c8f2a9b0c7d4e5f6a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8"
+      ],
+      "RepoTags": [
+        "postgres:16"
+      ],
+      "SharedSize": 74781234,
+      "Size": 438123456
+    },
+    {
+      "Containers": 0,
+      "Created": 1764061200,
+      "Id": "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "Labels": null,
+      "ParentId": "",
+      "RepoDigests": [
+        "alpine@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a"
+      ],
+      "RepoTags": [],
+      "SharedSize": 0,
+      "Size": 8834567
+    }
+  ],
+  "Containers": [
+    {
+      "Command": "/docker-entrypoint.sh",
+      "Created": 1765800000,
+      "Id": "3c8e3a7b4f1d2e9a0b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a",
+      "Image": "nginx:1.27",
+      "ImageID": "sha256:4b19b8a26d3f1c7c3e0a3c5d7f2b9a1e6c8d0f2a4b6c8e0a2c4e6a8c0e2a4c6e",
+      "Labels": {
+        "com.docker.compose.project": "web"
+      },
+      "Mounts": [],
+      "Names": [
+        "/web-nginx-1"
+      ],
+      "Ports": [],
+      "SizeRootFs": 193083143,
+      "SizeRw": 1048576,
+      "State": "running",
+      "Status": "Up 2 days"
+    },
+    {
+      "Command": "/docker-entrypoint.sh",
+      "Created": 1765800000,
+      "Id": "5d2a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a",
+      "Image": "postgres:16",
+      "ImageID": "sha256:7e2f1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e",
+      "Labels": {
+        "com.docker.compose.project": "web"
+      },
+      "Mounts": [],
+      "Names": [
+        "/web-db-1"
+      ],
+      "Ports": [],
+      "SizeRootFs": 438156224,
+      "SizeRw": 32768,
+      "State": "running",
+      "Status": "Up 2 days"
+    },
+    {
+      "Command": "/docker-entrypoint.sh",
+      "Created": 1765800000,
+      "Id": "9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e",
+      "Image": "postgres:16",
+      "ImageID": "sha256:7e2f1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e",
+      "Labels": {
+        "com.docker.compose.project": "web"
+      },
+      "Mounts": [],
+      "Names": [
+        "/web-migrate-1"
+      ],
+      "Ports": [],
+      "SizeRootFs": 438127552,
+      "SizeRw": 4096,
+      "State": "exited",
+      "Status": "Exited (0) 2 days ago"
+    }
+  ],
+  "Volumes": [
+    {
+      "CreatedAt": "2026-12-14T10:00:00Z",
+      "Driver": "local",
+      "Labels": {
+        "com.docker.compose.project": "web"
+      },
+      "Mountpoint": "/var/lib/docker/volumes/web_db-data/_data",
+      "Name": "web_db-data",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 1,
+        "Size": 52428800
+      }
+    },
+    {
+      "CreatedAt": "2026-11-20T08:30:00Z",
+      "Driver": "local",
+      "Labels": null,
+      "Mountpoint": "/var/lib/docker/volumes/old-cache/_data",
+      "Name": "old-cache",
+      "Options": null,
+      "Scope": "local",
+      "UsageData": {
+        "RefCount": 0,
+        "Size": 2097152
+      }
+    }
+  ],
+  "BuildCache": [
+    {
+      "CreatedAt": "2026-12-10T12:00:00Z",
+      "Description": "[builder 3/4] RUN pip install -r requirements.txt",
+      "ID": "hw53o5aio51xtltp5xjp8v7fx",
+      "InUse": false,
+      "LastUsedAt": "2026-12-14T09:00:00Z",
+      "Parents": null,
+      "Shared": false,
+      "Size": 104857600,
+      "Type": "regular",
+      "UsageCount": 2
+    },
+    {
+      "CreatedAt": "2026-12-10T12:00:00Z",
+      "Description": "[builder 4/4] COPY . /app",
+      "ID": "ndlpt0hhvkqcdfkputsk4cq9c",
+      "InUse": true,
+      "LastUsedAt": "2026-12-14T09:00:00Z",
+      "Parents": null,
+      "Shared": false,
+      "Size": 20971520,
+      "Type": "regular",
+      "UsageCount": 2
+    },
+    {
+      "CreatedAt": "2026-12-10T12:00:00Z",
+      "Description": "pulled from docker.io/library/python:3.14-slim",
+      "ID": "u5rq7y1k2m3n4b5v6c7x8z9a0",
+      "InUse": false,
+      "LastUsedAt": "2026-12-14T09:00:00Z",
+      "Parents": null,
+      "Shared": true,
+      "Size": 5242880,
+      "Type": "regular",
+      "UsageCount": 2
+    }
+  ]
+}

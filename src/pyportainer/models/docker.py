@@ -394,6 +394,76 @@ class DockerSystemDF(DataClassORJSONMixin):
     volume_disk_usage: DockerSystemDFAttribute = field(default_factory=DockerSystemDFAttribute, metadata=field_options(alias="VolumeUsage"))
     build_cache_disk_usage: DockerSystemDFAttribute = field(default_factory=DockerSystemDFAttribute, metadata=field_options(alias="BuildCacheUsage"))
 
+    @classmethod
+    def __pre_deserialize__(cls, d: dict[Any, Any]) -> dict[Any, Any]:
+        """Summarize the item lists of Docker API versions before 1.52."""
+        legacy = {
+            "ImageUsage": ("Images", _legacy_image_usage),
+            "ContainerUsage": ("Containers", _legacy_container_usage),
+            "VolumeUsage": ("Volumes", _legacy_volume_usage),
+            "BuildCacheUsage": ("BuildCache", _legacy_build_cache_usage),
+        }
+        d = dict(d)
+        for key, (legacy_key, summarize) in legacy.items():
+            if key not in d and d.get(legacy_key) is not None:
+                d[key] = summarize(d)
+        return d
+
+
+def _usage(items: list[dict[str, Any]], *, active: int, total_size: int, reclaimable: int) -> dict[str, Any]:
+    """Return a disk usage summary in the format of Docker API 1.52 and later."""
+    return {"ActiveCount": active, "TotalCount": len(items), "TotalSize": total_size, "Reclaimable": reclaimable, "Items": items}
+
+
+def _legacy_image_usage(d: dict[str, Any]) -> dict[str, Any]:
+    """Summarize image disk usage the way the Docker CLI does."""
+    images = d["Images"]
+    active = [image for image in images if (image.get("Containers") or 0) > 0]
+    total_size = d.get("LayersSize") or 0
+    in_use = sum(image["Size"] - image["SharedSize"] for image in active if image.get("Size", -1) != -1 and image.get("SharedSize", -1) != -1)
+    return _usage(images, active=len(active), total_size=total_size, reclaimable=total_size - in_use)
+
+
+def _legacy_container_usage(d: dict[str, Any]) -> dict[str, Any]:
+    """Summarize container disk usage the way the Docker CLI does."""
+    containers = d["Containers"]
+    active = [container.get("State") in ("running", "paused", "restarting") for container in containers]
+    sizes = [container.get("SizeRw") or 0 for container in containers]
+    return _usage(
+        containers,
+        active=sum(active),
+        total_size=sum(sizes),
+        reclaimable=sum(size for size, is_active in zip(sizes, active, strict=True) if not is_active),
+    )
+
+
+def _legacy_volume_usage(d: dict[str, Any]) -> dict[str, Any]:
+    """Summarize volume disk usage the way the Docker CLI does."""
+    volumes = d["Volumes"]
+    usage = [volume.get("UsageData") or {} for volume in volumes]
+    sizes = [max(data.get("Size", 0), 0) for data in usage]
+    active = [data.get("RefCount", 0) > 0 for data in usage]
+    return _usage(
+        volumes,
+        active=sum(active),
+        total_size=sum(sizes),
+        reclaimable=sum(size for size, is_active in zip(sizes, active, strict=True) if not is_active),
+    )
+
+
+def _legacy_build_cache_usage(d: dict[str, Any]) -> dict[str, Any]:
+    """Summarize build cache disk usage the way the Docker CLI does."""
+    build_cache = d["BuildCache"]
+    unshared = [entry for entry in build_cache if not entry.get("Shared")]
+    total_size = sum(entry.get("Size", 0) for entry in unshared)
+    in_use = sum(entry.get("Size", 0) for entry in unshared if entry.get("InUse"))
+    return _usage(
+        build_cache,
+        active=sum(1 for entry in build_cache if entry.get("InUse")),
+        total_size=total_size,
+        reclaimable=total_size - in_use,
+    )
+
 
 @dataclass
 class DockerVolumeUsageData(DataClassORJSONMixin):
