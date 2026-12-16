@@ -2,7 +2,7 @@
 
 # pylint: disable=protected-access
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -250,6 +250,34 @@ async def test_client_errors_are_not_retried(status_code: int, expected_calls: i
 
 
 @pytest.mark.parametrize(
+    ("method", "expected_calls"),
+    [
+        ("GET", 3),
+        ("POST", 1),
+        ("PUT", 1),
+        ("DELETE", 1),
+    ],
+)
+async def test_only_get_requests_are_retried(method: str, expected_calls: int) -> None:
+    """Test that only GET requests are retried, as other methods are not idempotent."""
+    async with ClientSession() as session:
+        client = Portainer(
+            api_url="http://localhost:9000",
+            api_key="test_api_key",
+            session=session,
+            max_retries=2,
+        )
+        with (
+            patch.object(session, "request", side_effect=asyncio.TimeoutError) as mock_request,
+            patch("asyncio.sleep", new_callable=AsyncMock),
+            pytest.raises(PortainerTimeoutError),
+        ):
+            await client._request("test", method=method)
+
+        assert mock_request.call_count == expected_calls
+
+
+@pytest.mark.parametrize(
     ("status_code", "expected_exception"),
     [
         (401, PortainerAuthenticationError),
@@ -314,6 +342,31 @@ async def test_restart_container(
     )
     response = await portainer_client.restart_container(1, "container_id")
     assert response is None
+
+
+@pytest.mark.parametrize("action", ["stop", "restart"])
+async def test_stop_restart_container_outlast_request_timeout(
+    aresponses: ResponsesMockServer,
+    action: str,
+) -> None:
+    """Test that stopping or restarting a container may take longer than the request timeout."""
+
+    async def slow_handler(request: Request) -> aresponses.Response:  # noqa: ARG001  # pylint: disable=unused-argument
+        """Respond after the stop grace period."""
+        await asyncio.sleep(0.2)
+        return aresponses.Response(status=204)
+
+    aresponses.add("localhost:9000", f"/api/endpoints/1/docker/containers/container_id/{action}", "POST", slow_handler)
+    aresponses.add("localhost:9000", f"/api/endpoints/1/docker/containers/container_id/{action}", "POST", slow_handler)
+
+    async with (
+        ClientSession() as session,
+        Portainer(api_url="http://localhost:9000", api_key="test_api_key", session=session, request_timeout=0.05) as client,
+    ):
+        method = getattr(client, f"{action}_container")
+        assert await method(1, "container_id") is None
+        with pytest.raises(PortainerTimeoutError):
+            await method(1, "container_id", timeout=timedelta(seconds=0.05))
 
 
 async def test_pause_container(
