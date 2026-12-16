@@ -2,6 +2,7 @@
 
 # pylint: disable=protected-access
 import asyncio
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -250,16 +251,17 @@ async def test_client_errors_are_not_retried(status_code: int, expected_calls: i
 
 
 @pytest.mark.parametrize(
-    ("method", "expected_calls"),
+    ("method", "expected_calls", "expected_logs"),
     [
-        ("GET", 3),
-        ("POST", 1),
-        ("PUT", 1),
-        ("DELETE", 1),
+        ("GET", 3, 0),
+        ("POST", 1, 1),
+        ("PUT", 1, 1),
+        ("DELETE", 1, 1),
     ],
 )
-async def test_only_get_requests_are_retried(method: str, expected_calls: int) -> None:
+async def test_only_get_requests_are_retried(caplog: pytest.LogCaptureFixture, method: str, expected_calls: int, expected_logs: int) -> None:
     """Test that only GET requests are retried, as other methods are not idempotent."""
+    caplog.set_level(logging.DEBUG)
     async with ClientSession() as session:
         client = Portainer(
             api_url="http://localhost:9000",
@@ -275,6 +277,7 @@ async def test_only_get_requests_are_retried(method: str, expected_calls: int) -
             await client._request("test", method=method)
 
         assert mock_request.call_count == expected_calls
+        assert caplog.text.count("only GET requests are retried") == expected_logs
 
 
 @pytest.mark.parametrize(

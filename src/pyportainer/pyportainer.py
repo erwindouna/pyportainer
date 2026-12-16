@@ -216,10 +216,18 @@ class Portainer:
         if timeout is None:
             timeout = self._request_timeout
 
+        def _should_retry(err: BaseException) -> bool:
+            if not _is_retryable(err):
+                return False
+            if method != METH_GET:
+                _LOGGER.debug("Not retrying %s %s, only GET requests are retried: %s", method, url, err)
+                return False
+            return True
+
         async for attempt in AsyncRetrying(
-            retry=retry_if_exception(_is_retryable),
+            retry=retry_if_exception(_should_retry),
             wait=wait_exponential(multiplier=1, min=1, max=10),
-            stop=stop_after_attempt(self._max_retries + 1 if method == METH_GET else 1),
+            stop=stop_after_attempt(self._max_retries + 1),
             reraise=True,
         ):
             with attempt:
