@@ -66,6 +66,8 @@ class PortainerImageWatcher:
         self._interval = interval
         self._results: dict[tuple[int, str], PortainerImageWatcherResult] = {}
         self._task: asyncio.Task[None] | None = None
+        self._check_task: asyncio.Task[None] | None = None
+        self._wakeup = asyncio.Event()
         self._last_check: float | None = None
         self._callbacks: list[WatcherCallback] = []
 
@@ -102,9 +104,42 @@ class PortainerImageWatcher:
             self._task = asyncio.create_task(self._run())
 
     def stop(self) -> None:
-        """Cancel the background polling loop."""
+        """Cancel the background polling loop and any check in progress."""
         if self._task and not self._task.done():
             self._task.cancel()
+        if self._check_task and not self._check_task.done():
+            self._check_task.cancel()
+
+    async def check_now(self) -> None:
+        """Check all containers for image updates right away.
+
+        If a check is already running, this waits for that check instead of
+        starting a second one. When the background loop is running, the next
+        automatic check is scheduled one interval after this check. Works
+        without calling `start()` first.
+
+        Raises
+        ------
+            PortainerError: The check could not run, for example because the
+                endpoints could not be fetched. Failures for single endpoints or
+                images are logged and skipped, as in the background loop.
+
+        """
+        await self._check()
+        self._wakeup.set()
+
+    async def _check(self) -> None:
+        """Run a check, or join the one already in progress."""
+        if self._check_task is None or self._check_task.done():
+            self._check_task = asyncio.create_task(self._check_and_record())
+        await asyncio.shield(self._check_task)
+
+    async def _check_and_record(self) -> None:
+        """Run a full check and record when it finished."""
+        try:
+            await self._check_all()
+        finally:
+            self._last_check = time.time()
 
     def register_callback(self, callback: WatcherCallback) -> None:
         """Register a callback to be invoked for every result after each poll cycle.
@@ -146,25 +181,33 @@ class PortainerImageWatcher:
                 _LOGGER.exception("Callback raised an exception for container %s", result.container_id)
 
     async def _run(self) -> None:
-        """Loop that checks immediately, then sleep for the interval, then repeat.
+        """Loop that checks immediately, then waits for the interval, then repeats.
 
         Errors during checks are logged but don't stop the watcher, allowing recovery from transient issues.
         """
+        run_check = True
         while True:
-            try:
-                await self._check_all()
-            except PortainerTimeoutError:
-                _LOGGER.exception("Timeout during image check")
-            except PortainerConnectionError:
-                _LOGGER.exception("Connection error during image check")
-            except PortainerAuthenticationError:
-                _LOGGER.exception("Authentication error during image check")
-            except PortainerError:
-                _LOGGER.exception("Error during image check")
-            finally:
-                self._last_check = time.time()
+            if run_check:
+                try:
+                    await self._check()
+                except PortainerTimeoutError:
+                    _LOGGER.exception("Timeout during image check")
+                except PortainerConnectionError:
+                    _LOGGER.exception("Connection error during image check")
+                except PortainerAuthenticationError:
+                    _LOGGER.exception("Authentication error during image check")
+                except PortainerError:
+                    _LOGGER.exception("Error during image check")
 
-            await asyncio.sleep(self._interval.total_seconds())
+            self._wakeup.clear()
+            try:
+                async with asyncio.timeout(self._interval.total_seconds()):
+                    await self._wakeup.wait()
+            except TimeoutError:
+                run_check = True
+            else:
+                # check_now() just ran a check, so only restart the interval.
+                run_check = False
 
     async def _check_all(self) -> None:
         """Fetch all containers and check each unique image concurrently.
