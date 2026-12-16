@@ -145,6 +145,8 @@ class Portainer:
                 time-limited.
             session: Optional aiohttp session to use.
             max_retries: Maximum number of retry attempts on transient errors.
+                Only GET requests are retried, as other methods are not
+                idempotent.
 
         """
         self._api_key = api_key
@@ -214,8 +216,16 @@ class Portainer:
         if timeout is None:
             timeout = self._request_timeout
 
+        def _should_retry(err: BaseException) -> bool:
+            if not _is_retryable(err):
+                return False
+            if method != METH_GET:
+                _LOGGER.debug("Not retrying %s %s, only GET requests are retried: %s", method, url, err)
+                return False
+            return True
+
         async for attempt in AsyncRetrying(
-            retry=retry_if_exception(_is_retryable),
+            retry=retry_if_exception(_should_retry),
             wait=wait_exponential(multiplier=1, min=1, max=10),
             stop=stop_after_attempt(self._max_retries + 1),
             reraise=True,
@@ -559,32 +569,38 @@ class Portainer:
             json_body={},
         )
 
-    async def stop_container(self, endpoint_id: int, container_id: str) -> Any:
+    async def stop_container(self, endpoint_id: int, container_id: str, *, timeout: timedelta = timedelta(minutes=5)) -> Any:
         """Stop a container on the specified endpoint.
 
         Args:
         ----
             endpoint_id: The ID of the endpoint.
             container_id: The ID of the container to stop.
+            timeout: Timeout for the request, which waits for the container's stop
+                grace period. Defaults to 5 minutes.
 
         """
         return await self._request(
             f"endpoints/{endpoint_id}/docker/containers/{container_id}/stop",
             method="POST",
+            timeout=timeout.total_seconds(),
         )
 
-    async def restart_container(self, endpoint_id: int, container_id: str) -> Any:
+    async def restart_container(self, endpoint_id: int, container_id: str, *, timeout: timedelta = timedelta(minutes=5)) -> Any:
         """Restart a container on the specified endpoint.
 
         Args:
         ----
             endpoint_id: The ID of the endpoint.
             container_id: The ID of the container to restart.
+            timeout: Timeout for the request, which waits for the container's stop
+                grace period. Defaults to 5 minutes.
 
         """
         return await self._request(
             f"endpoints/{endpoint_id}/docker/containers/{container_id}/restart",
             method="POST",
+            timeout=timeout.total_seconds(),
         )
 
     async def pause_container(self, endpoint_id: int, container_id: str) -> Any:
