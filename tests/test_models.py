@@ -12,6 +12,7 @@ from aresponses import ResponsesMockServer
 from freezegun import freeze_time
 from syrupy.assertion import SnapshotAssertion
 
+from pyportainer.models.docker import DockerSystemDF
 from tests import load_fixtures
 
 if TYPE_CHECKING:
@@ -376,6 +377,26 @@ async def test_portainer_system_df(
 
     system_df = await portainer_client.docker_system_df(endpoint_id=1)
     assert system_df == snapshot
+
+
+async def test_portainer_system_df_legacy(
+    aresponses: ResponsesMockServer,
+    portainer_client: Portainer,
+) -> None:
+    """Test that the system df of Docker API versions before 1.52 is summarized like newer versions do."""
+    aresponses.add(
+        "localhost:9000",
+        "/api/endpoints/1/docker/system/df",
+        "GET",
+        aresponses.Response(
+            status=200,
+            headers={"Content-Type": "application/json"},
+            text=load_fixtures("docker_system_df_legacy.json"),
+        ),
+    )
+
+    system_df = await portainer_client.docker_system_df(endpoint_id=1)
+    assert system_df == DockerSystemDF.from_json(load_fixtures("docker_system_df.json"))
 
 
 async def test_container_image_status_update_available(
