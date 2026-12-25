@@ -3,7 +3,7 @@ name: Dependabot auto-merge
 
 # yamllint disable-line rule:truthy
 on:
-  pull_request_target:
+  pull_request:
 
 permissions:
   contents: write
