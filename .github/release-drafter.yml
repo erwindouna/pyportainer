@@ -1,7 +1,7 @@
 ---
 name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
-change-template: "- $CHANGE_REFERENCE $CHANGE_TITLE @$CHANGE_AUTHOR"
+change-template: "- $CHANGE_REFERENCE $CHANGE_TITLE $CHANGE_AUTHORS"
 sort-direction: ascending
 
 categories:
@@ -37,11 +37,9 @@ exclude-labels:
 version-resolver:
   major:
     labels:
-      - "major"
       - "breaking-change"
   minor:
     labels:
-      - "minor"
       - "new-feature"
   patch:
     labels:
