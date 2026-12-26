@@ -97,6 +97,53 @@ async def test_content_type(
         assert await portainer_client._request("test")
 
 
+def _response_without_content_type(headers: dict[str, str], body: str) -> MagicMock:
+    """Build a response with a missing or empty Content-Type.
+
+    A mock server always sets a Content-Type, so the response is built by hand.
+    """
+    response = MagicMock()
+    response.status = 200
+    response.headers = headers
+    response.text = AsyncMock(return_value=body)
+    return response
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({}, id="missing"),
+        pytest.param({"Content-Type": ""}, id="empty"),
+    ],
+)
+async def test_json_without_content_type(headers: dict[str, str]) -> None:
+    """Test a JSON body without a Content-Type, as Portainer 2.45 streams Podman container stats."""
+    response = _response_without_content_type(headers, '{"read": "2026-12-22T22:33:59Z"}')
+    async with ClientSession() as session:
+        client = Portainer(api_url="http://localhost:9000", api_key="test_api_key", session=session, max_retries=0)
+        with patch.object(session, "request", new_callable=AsyncMock, return_value=response):
+            assert await client._request("test") == {"read": "2026-12-22T22:33:59Z"}
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({}, id="missing"),
+        pytest.param({"Content-Type": ""}, id="empty"),
+    ],
+)
+async def test_no_json_without_content_type(headers: dict[str, str]) -> None:
+    """Test that a body without a Content-Type that is not JSON still raises."""
+    response = _response_without_content_type(headers, "not json")
+    async with ClientSession() as session:
+        client = Portainer(api_url="http://localhost:9000", api_key="test_api_key", session=session, max_retries=0)
+        with (
+            patch.object(session, "request", new_callable=AsyncMock, return_value=response),
+            pytest.raises(PortainerError, match="Unexpected content type"),
+        ):
+            await client._request("test")
+
+
 @pytest.mark.parametrize("parse", [True, False])
 async def test_invalid_json_body(
     aresponses: ResponsesMockServer,

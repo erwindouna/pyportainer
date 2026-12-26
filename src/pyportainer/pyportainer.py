@@ -274,7 +274,8 @@ class Portainer:
         if "application/json" not in content_type:
             text = await response.text()
             # Podman sends JSON bodies, such as container stats, as text/plain
-            if parse and "text/plain" in content_type:
+            # or, when Portainer streams them through, without a Content-Type
+            if parse and (not content_type or "text/plain" in content_type):
                 with suppress(json.JSONDecodeError):
                     return json.loads(text)
             msg = "Unexpected content type response from the Portainer API"
