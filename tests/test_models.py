@@ -7,7 +7,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from aiohttp.web import Request, Response
+from aiohttp.web import BaseRequest, Response
 from aresponses import ResponsesMockServer
 from freezegun import freeze_time
 from syrupy.assertion import SnapshotAssertion
@@ -22,10 +22,10 @@ if TYPE_CHECKING:
     from pyportainer.models.portainer import Endpoint
 
 
-def _capture_query(captured: dict[str, Any], fixture: str) -> Callable[[Request], Awaitable[Response]]:
+def _capture_query(captured: dict[str, Any], fixture: str) -> Callable[[BaseRequest], Awaitable[Response]]:
     """Return an aresponses handler that records the query string."""
 
-    async def handler(request: Request) -> Response:
+    async def handler(request: BaseRequest) -> Response:
         captured["query"] = dict(request.query)
         return Response(status=200, content_type="application/json", text=load_fixtures(fixture))
 

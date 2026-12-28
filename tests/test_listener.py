@@ -11,7 +11,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
-from aiohttp.web import Request, Response
+from aiohttp.web import BaseRequest, Response
 from aresponses import ResponsesMockServer
 
 from pyportainer.exceptions import PortainerAuthenticationError, PortainerConnectionError, PortainerError, PortainerTimeoutError
@@ -393,7 +393,7 @@ async def test_event_listener_event_type_filter(
     """Test that event_types are passed as filters to the events endpoint."""
     received_params: list[str] = []
 
-    async def capturing_handler(request: Request) -> Response:
+    async def capturing_handler(request: BaseRequest) -> Response:
         """Capture the request URL for later inspection and return a dummy response."""
         received_params.append(str(request.rel_url))
         return Response(
