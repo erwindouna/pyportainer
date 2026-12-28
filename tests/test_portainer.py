@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from aiohttp import ClientError, ClientPayloadError, ClientResponseError, ClientSession, ClientTimeout
-from aiohttp.web import Request
+from aiohttp.web import BaseRequest, Response
 from aresponses import ResponsesMockServer
 
 from pyportainer import ImagePullProgress, Portainer
@@ -446,7 +446,7 @@ async def test_stop_restart_container_outlast_request_timeout(
 ) -> None:
     """Test that stopping or restarting a container may take longer than the request timeout."""
 
-    async def slow_handler(request: Request) -> aresponses.Response:  # noqa: ARG001  # pylint: disable=unused-argument
+    async def slow_handler(request: BaseRequest) -> Response:  # noqa: ARG001  # pylint: disable=unused-argument
         """Respond after the stop grace period."""
         await asyncio.sleep(0.2)
         return aresponses.Response(status=204)
@@ -531,7 +531,7 @@ async def test_image_recreate(
     """Test recreating an image."""
     received_images: list[list[str]] = []
 
-    async def capturing_handler(request: Request) -> aresponses.Response:
+    async def capturing_handler(request: BaseRequest) -> Response:
         """Capture the fromImage query params and return the pull progress."""
         received_images.append(request.query.getall("fromImage"))
         return aresponses.Response(
@@ -700,7 +700,7 @@ async def test_get_recent_events_until_defaults_to_now(
     """Test that get_recent_events defaults until to the current time."""
     received_params: list[str] = []
 
-    async def capturing_handler(request: Request) -> aresponses.Response:
+    async def capturing_handler(request: BaseRequest) -> Response:
         """Capture query params and return a single event."""
         received_params.append(str(request.rel_url))
         return aresponses.Response(
@@ -731,7 +731,7 @@ async def test_get_events_since_until_params(
     """Test that get_events passes since/until as Unix timestamps."""
     received_params: list[str] = []
 
-    async def capturing_handler(request: Request) -> aresponses.Response:
+    async def capturing_handler(request: BaseRequest) -> Response:
         """Capture query params and return a single event."""
         received_params.append(str(request.rel_url))
         return aresponses.Response(
@@ -764,7 +764,7 @@ async def test_get_events_with_filters(
     """Test that get_events passes filters as a JSON-encoded query param."""
     received_params: list[str] = []
 
-    async def capturing_handler(request: Request) -> aresponses.Response:
+    async def capturing_handler(request: BaseRequest) -> Response:
         """Capture query params and return a single event."""
         received_params.append(str(request.rel_url))
         return aresponses.Response(
@@ -840,7 +840,7 @@ async def test_open_stream_uses_stream_timeout_not_request_timeout(
 ) -> None:
     """Test that establishing a stream is bounded by stream_timeout."""
 
-    async def slow_handler(request: Request) -> aresponses.Response:  # noqa: ARG001  # pylint: disable=unused-argument
+    async def slow_handler(request: BaseRequest) -> Response:  # noqa: ARG001  # pylint: disable=unused-argument
         """Take longer to respond than the stream timeout allows."""
         await asyncio.sleep(0.5)
         return aresponses.Response(status=200, text="{}")
@@ -869,7 +869,7 @@ async def test_image_pull(
 ) -> None:
     """Test that image_pull streams the pull events and tracks the progress."""
 
-    async def response_handler(request: Request) -> aresponses.Response:
+    async def response_handler(request: BaseRequest) -> Response:
         """Check the pulled image and return the pull progress."""
         assert request.query["fromImage"] == "nginx:latest"
         return aresponses.Response(
@@ -911,7 +911,7 @@ async def test_image_pull_reference(
     """Test that an untagged image is pulled as latest instead of every tag."""
     received_images: list[list[str]] = []
 
-    async def capturing_handler(request: Request) -> aresponses.Response:
+    async def capturing_handler(request: BaseRequest) -> Response:
         """Capture the fromImage query params and return the pull progress."""
         received_images.append(request.query.getall("fromImage"))
         return aresponses.Response(

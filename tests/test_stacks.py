@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
-from aiohttp.web import Request, Response
+from aiohttp.web import BaseRequest, Response
 from aresponses import ResponsesMockServer
 from syrupy.assertion import SnapshotAssertion
 
@@ -253,10 +253,10 @@ async def test_get_stack_file(
     assert stack_file == "services:\n  web:\n    image: nginx:latest\n"
 
 
-def _capture_update(captured: dict[str, Any]) -> Callable[[Request], Awaitable[Response]]:
+def _capture_update(captured: dict[str, Any]) -> Callable[[BaseRequest], Awaitable[Response]]:
     """Return an aresponses handler that records the update request."""
 
-    async def handler(request: Request) -> Response:
+    async def handler(request: BaseRequest) -> Response:
         captured["endpoint_id"] = request.query.get("endpointId")
         captured["body"] = await request.json()
         return Response(
