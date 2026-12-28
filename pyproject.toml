@@ -40,7 +40,7 @@ Changelog = "https://github.com/erwindouna/pyportainer/releases"
 
 [dependency-groups]
 dev = [
-    "aresponses==3.0.0",
+    "aresponses==3.1.0",
     "freezegun==1.5.5",
     "codespell==2.4.3",
     "covdefaults==2.3.0",
